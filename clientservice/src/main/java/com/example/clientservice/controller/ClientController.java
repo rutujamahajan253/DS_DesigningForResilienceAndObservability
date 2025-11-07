@@ -1,61 +1,74 @@
 package com.example.clientservice.controller;
 
 import com.example.clientservice.service.BackendCallerService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.*;
 
-import jakarta.annotation.PreDestroy;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
+/*
+// Part A version without resilience4j
 @RestController
 public class ClientController {
+
     private static final Logger logger = LoggerFactory.getLogger(ClientController.class);
+    private final BackendCallerService backendCallerService;
 
-    @Autowired
-    private BackendCallerService caller;
-
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
-    private final AtomicBoolean loadRunning = new AtomicBoolean(false);
-    private ScheduledFuture<?> loadTask;
-
-    // Single call: useful for manual testing
-    @GetMapping("/call")
-    public String callOnce() {
-        return caller.callBackendOnce();
+    public ClientController(BackendCallerService backendCallerService) {
+        this.backendCallerService = backendCallerService;
     }
 
-    // Start continuous load calling backend every second
-    @PostMapping("/start-load")
+    @GetMapping("/invoke")
+    public String invokeBackend() {
+        logger.info("Calling backend service (Part A baseline)...");
+        try {
+            String result = backendCallerService.callBackend();
+            logger.info("⬅Received response: {}", result);
+            return result;
+        } catch (Exception e) {
+            logger.error("Error reaching backend: {}", e.getMessage());
+            return "Error: " + e.getMessage();
+        }
+    }
+}
+*/
+
+// Part B version with resilience4j
+@RestController
+public class ClientController {
+    private static final Logger log = LoggerFactory.getLogger(ClientController.class);
+    private final BackendCallerService backend;
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> task;
+
+    public ClientController(BackendCallerService backend) {
+        this.backend = backend;
+    }
+
+    @GetMapping("/start")
     public String startLoad() {
-        if (loadRunning.compareAndSet(false, true)) {
-            logger.info("Starting load generator: calling backend every 1s");
-            loadTask = scheduler.scheduleAtFixedRate(() -> {
-                String result = caller.callBackendOnce();
-                logger.info("Load result: {}", result);
-            }, 0, 1, TimeUnit.SECONDS);
-            return "Load started";
-        } else {
+        if (task != null && !task.isCancelled()) {
             return "Load already running";
         }
+        log.info("Starting load generator: calling backend every 1s");
+        task = scheduler.scheduleAtFixedRate(() -> {
+            String result = backend.callBackend();
+            log.info("Load result: {}", result);
+        }, 0, 1, TimeUnit.SECONDS);
+        return "Load started";
     }
 
-    // Stop load generator
-    @PostMapping("/stop-load")
+    @GetMapping("/stop")
     public String stopLoad() {
-        if (loadRunning.compareAndSet(true, false)) {
-            loadTask.cancel(true);
-            logger.info("Load stopped");
+        if (task != null) {
+            task.cancel(true);
+            log.info("Stopped load generator");
             return "Load stopped";
-        } else {
-            return "Load not running";
         }
-    }
-
-    @PreDestroy
-    public void cleanup() {
-        scheduler.shutdownNow();
+        return "No load running";
     }
 }

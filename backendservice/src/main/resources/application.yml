@@ -1,10 +1,5 @@
 server:
   port: 8080
-
-logging:
-  level:
-    root: INFO
-    com.example: INFO
 management:
   endpoints:
     web:

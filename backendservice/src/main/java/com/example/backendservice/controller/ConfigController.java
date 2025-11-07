@@ -1,62 +1,38 @@
 package com.example.backendservice.controller;
 
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-
+import com.example.backendservice.model.FailureConfig;
+import com.example.backendservice.model.LatencyConfig;
+import com.example.backendservice.service.ConfigState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/config")
 public class ConfigController {
-
-    // Shared config in-memory (simple approach)
-    public static final AtomicReference<Double> failureRate = new AtomicReference<>(0.0);
-    public static final AtomicReference<Integer> statusCode = new AtomicReference<>(500);
-    public static final AtomicReference<Integer> delayMs = new AtomicReference<>(0);
-    public static final AtomicReference<Double> delayRate = new AtomicReference<>(0.0);
+    private static final Logger log = LoggerFactory.getLogger(ConfigController.class);
+    private final ConfigState state;
+    public ConfigController(ConfigState state) { this.state = state; }
 
     @PostMapping("/failure")
     public ResponseEntity<?> setFailure(@RequestBody FailureConfig cfg) {
-        failureRate.set(cfg.getFailure_rate());
-        statusCode.set(cfg.getStatus_code());
-        return ResponseEntity.ok().body("failure config updated");
+        state.setFailure(cfg);
+        log.warn("Updated failure config: rate={} status={}", cfg.failureRate(), cfg.statusCode());
+        return ResponseEntity.ok(cfg);
     }
 
     @PostMapping("/latency")
     public ResponseEntity<?> setLatency(@RequestBody LatencyConfig cfg) {
-        delayMs.set(cfg.getDelay_ms());
-        delayRate.set(cfg.getDelay_rate());
-        return ResponseEntity.ok().body("latency config updated");
+        state.setLatency(cfg);
+        log.warn("Updated latency config: delayMs={} rate={}", cfg.delayMs(), cfg.delayRate());
+        return ResponseEntity.ok(cfg);
     }
 
-    @GetMapping("/dump")
-    public ResponseEntity<?> dump() {
-        return ResponseEntity.ok().body(
-            String.format("failure_rate=%s, status_code=%s, delay_ms=%d, delay_rate=%s",
-                failureRate.get(), statusCode.get(), delayMs.get(), delayRate.get()));
-    }
-
-    // DTOs
-    public static class FailureConfig {
-        private Double failure_rate;
-        private Integer status_code;
-
-        public Double getFailure_rate() { return failure_rate; }
-        public void setFailure_rate(Double failure_rate) { this.failure_rate = failure_rate; }
-
-        public Integer getStatus_code() { return status_code; }
-        public void setStatus_code(Integer status_code) { this.status_code = status_code; }
-    }
-
-    public static class LatencyConfig {
-        private Integer delay_ms;
-        private Double delay_rate;
-
-        public Integer getDelay_ms() { return delay_ms; }
-        public void setDelay_ms(Integer delay_ms) { this.delay_ms = delay_ms; }
-
-        public Double getDelay_rate() { return delay_rate; }
-        public void setDelay_rate(Double delay_rate) { this.delay_rate = delay_rate; }
+    @GetMapping
+    public ResponseEntity<?> getConfig() {
+        return ResponseEntity.ok(
+            java.util.Map.of("failure", state.getFailure(), "latency", state.getLatency())
+        );
     }
 }

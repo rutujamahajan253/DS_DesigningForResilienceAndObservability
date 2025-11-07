@@ -1,9 +1,5 @@
-# Use Eclipse Temurin OpenJDK 17 runtime
-FROM eclipse-temurin:17-jre-jammy
-
-ARG JAR_FILE=target/backendservice-0.0.1-SNAPSHOT.jar
-COPY ${JAR_FILE} /app/backendservice.jar
-
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY target/backendservice-0.0.1-SNAPSHOT.jar app.jar
 EXPOSE 8080
-
-ENTRYPOINT ["java","-jar","/app/backendservice.jar"]
+ENTRYPOINT ["java","-jar","/app/app.jar"]
